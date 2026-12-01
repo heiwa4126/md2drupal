@@ -1,11 +1,35 @@
+import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { describe, it, test } from "node:test";
 import rehypeStringify from "rehype-stringify";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import { unified } from "unified";
-import { describe, expect, it, test } from "vitest";
 import { drupalFixupPlugin } from "./drupal_fixup.js";
+
+type HtmlExpectation =
+	| { type: "contain" | "notContain"; value: string }
+	| { type: "match" | "notMatch"; value: RegExp };
+
+function assertHtmlExpectations(html: string, expects: HtmlExpectation[]) {
+	for (const exp of expects) {
+		switch (exp.type) {
+			case "contain":
+				assert.ok(html.includes(exp.value));
+				break;
+			case "notContain":
+				assert.ok(!html.includes(exp.value));
+				break;
+			case "match":
+				assert.match(html, exp.value);
+				break;
+			case "notMatch":
+				assert.doesNotMatch(html, exp.value);
+				break;
+		}
+	}
+}
 
 // 共通テスト実行関数
 async function processMarkdown(markdown: string) {
@@ -27,7 +51,7 @@ async function processFile(path: string) {
 
 describe("drupalFixupPlugin", () => {
 	describe("Header ID generation", () => {
-		test.each([
+		for (const { name, markdown, expects } of [
 			{
 				name: "should generate URL-encoded IDs for headings",
 				markdown: "## 目次\n\n## Test Heading",
@@ -46,25 +70,24 @@ describe("drupalFixupPlugin", () => {
 				markdown: '## 疑問 1: "Fulcio CA" の秘密鍵で署名しないのはなぜ?',
 				expects: [{ type: "match", value: /id="[^"]*%E7%96%91%E5%95%8F-1-fulcio-ca/ }]
 			}
-		])("$name", async ({ markdown, expects }) => {
-			const html = await processMarkdown(markdown);
-			for (const exp of expects) {
-				if (exp.type === "contain") expect(html).toContain(exp.value);
-				if (exp.type === "match") expect(html).toMatch(exp.value);
-			}
-		});
+		] as const) {
+			test(name, async () => {
+				const html = await processMarkdown(markdown);
+				assertHtmlExpectations(html, [...expects]);
+			});
+		}
 	});
 
 	describe("Table wrapping", () => {
 		it("should wrap tables with div.table-layer", async () => {
 			const html = await processMarkdown("| A | B |\n|---|---|\n| 1 | 2 |");
-			expect(html).toContain('<div class="table-layer">');
-			expect(html).toContain('<table class="table-headling-x">');
+			assert.ok(html.includes('<div class="table-layer">'));
+			assert.ok(html.includes('<table class="table-headling-x">'));
 		});
 	});
 
 	describe("Image wrapping", () => {
-		test.each([
+		for (const { name, markdown, expects } of [
 			{
 				name: "should wrap images with Drupal-specific structure",
 				markdown: "![alt text](image.png)",
@@ -81,17 +104,16 @@ describe("drupalFixupPlugin", () => {
 				markdown: "![test](image.png)",
 				expects: [{ type: "notMatch", value: /<p[^>]*>\s*<div class="img-grid--1">/ }]
 			}
-		])("$name", async ({ markdown, expects }) => {
-			const html = await processMarkdown(markdown);
-			for (const exp of expects) {
-				if (exp.type === "contain") expect(html).toContain(exp.value);
-				if (exp.type === "notMatch") expect(html).not.toMatch(exp.value);
-			}
-		});
+		] as const) {
+			test(name, async () => {
+				const html = await processMarkdown(markdown);
+				assertHtmlExpectations(html, [...expects]);
+			});
+		}
 	});
 
 	describe("Code block language conversion", () => {
-		test.each([
+		for (const { name, markdown, expects } of [
 			{
 				name: "should convert empty shell code block to language-php",
 				markdown: "```sh\n```",
@@ -121,13 +143,12 @@ describe("drupalFixupPlugin", () => {
 				markdown: "```python\n  code with spaces  \n```",
 				expects: [{ type: "contain", value: "code with spaces" }]
 			}
-		])("$name", async ({ markdown, expects }) => {
-			const html = await processMarkdown(markdown);
-			for (const exp of expects) {
-				if (exp.type === "contain") expect(html).toContain(exp.value);
-				if (exp.type === "notContain") expect(html).not.toContain(exp.value);
-			}
-		});
+		] as const) {
+			test(name, async () => {
+				const html = await processMarkdown(markdown);
+				assertHtmlExpectations(html, [...expects]);
+			});
+		}
 	});
 
 	describe("test2.md - anchor link consistency", () => {
@@ -142,13 +163,13 @@ describe("drupalFixupPlugin", () => {
 			// Skip the first heading (h1) as it's not in TOC
 			const idsToCheck = ids.slice(1);
 			// Each href should match a corresponding id
-			expect(hrefs.length).toBe(idsToCheck.length);
+			assert.equal(hrefs.length, idsToCheck.length);
 			for (let i = 0; i < hrefs.length; i++) {
-				expect(hrefs[i]).toBe(idsToCheck[i]);
+				assert.equal(hrefs[i], idsToCheck[i]);
 			}
 		});
 
-		test.each([
+		for (const { text, expected } of [
 			{ text: "目次", expected: "%E7%9B%AE%E6%AC%A1" },
 			{
 				text: "括弧のテスト: Sigstore(シグストア)とは何か",
@@ -164,10 +185,12 @@ describe("drupalFixupPlugin", () => {
 				text: 'CLI "cosign"の使い方',
 				expected: "cli-cosign%E3%81%AE%E4%BD%BF%E3%81%84%E6%96%B9"
 			}
-		])("should handle special characters consistently: $text", async ({ text, expected }) => {
-			const html = await processMarkdown(`## ${text}`);
-			expect(html).toContain(`id="${expected}"`);
-		});
+		] as const) {
+			test(`should handle special characters consistently: ${text}`, async () => {
+				const html = await processMarkdown(`## ${text}`);
+				assert.ok(html.includes(`id="${expected}"`));
+			});
+		}
 	});
 
 	describe("test1.md - full integration", () => {
@@ -184,23 +207,23 @@ describe("drupalFixupPlugin", () => {
 			const html = String(result);
 
 			// Should have heading IDs
-			expect(html).toMatch(/<h1 id="[^"]+"/);
-			expect(html).toMatch(/<h2 id="[^"]+"/);
-			expect(html).toMatch(/<h3 id="[^"]+"/);
+			assert.match(html, /<h1 id="[^"]+"/);
+			assert.match(html, /<h2 id="[^"]+"/);
+			assert.match(html, /<h3 id="[^"]+"/);
 
 			// Should have table wrapper
-			expect(html).toContain('<div class="table-layer">');
+			assert.ok(html.includes('<div class="table-layer">'));
 
 			// Should have image wrapper
-			expect(html).toContain('<div class="img-grid--1">');
+			assert.ok(html.includes('<div class="img-grid--1">'));
 
 			// Should convert sh/bash to php
-			expect(html).toContain('class="language-php"');
-			expect(html).not.toContain('class="language-sh"');
-			expect(html).not.toContain('class="language-bash"');
+			assert.ok(html.includes('class="language-php"'));
+			assert.ok(!html.includes('class="language-sh"'));
+			assert.ok(!html.includes('class="language-bash"'));
 
 			// Should keep python as-is
-			expect(html).toContain('class="language-python"');
+			assert.ok(html.includes('class="language-python"'));
 		});
 	});
 });

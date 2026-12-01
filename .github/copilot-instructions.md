@@ -123,7 +123,10 @@ Default behavior: converts `input.md` to `input.html` in the same directory. She
 - Binary: `dist/cli.js` (CLI tool)
 - **Critical**: Uses `prepublishOnly` hook to run full test suite before publishing to npm
 
-## Testing Strategy (Vitest)
+## Testing Strategy (node:test)
+
+Tests use the built-in Node.js test runner and `node:assert/strict`.
+Node.js 20.11 or later is required for the test scripts and coverage.
 
 ### File-based Integration Tests (src/converter1.test.ts)
 
@@ -176,6 +179,8 @@ const result = await unified()
 
 - `pnpm run cli` - Run CLI via tsx (no build needed)
 - `pnpm test` - Run test suite
+- `pnpm run test:coverage` - Run tests with built-in Node.js coverage
+- `pnpm run test:watch` - Run tests in watch mode
 - `pnpm run build` - Build with tsdown
 - `pnpm run smoke-test` - Test both ESM and CJS dist outputs
 
@@ -191,14 +196,14 @@ const result = await unified()
 
 - **Biome**: Linter and formatter (100 char line width, strict rules in biome.jsonc)
 - **TypeScript**: Strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`
-- **Vitest**: Test runner with node environment
+- **node:test**: Built-in test runner; coverage is provided by Node.js
 
 ### Complexity & Duplication Checks (lizard)
 
 - Use `lizard .` to check cyclomatic complexity (CCN) and function length. Refactor any function with CCN > 15 or that triggers a warning.
 - Use `lizard -Eduplicate .` to detect duplicated code blocks (DCD). Focus on reducing duplication especially in test code.
 - After major refactoring, always re-run lizard to confirm no warnings remain.
-- If duplication is found in test code, prefer parameterized tests (e.g. `test.each`) and helper functions to reduce redundancy.
+- If duplication is found in test code, prefer table-driven cases and helper functions to reduce redundancy.
 - If duplication or complexity is found in production code, refactor by extracting small functions and simplifying logic. Confirm all tests pass after refactoring.
 
 #### Example Policy

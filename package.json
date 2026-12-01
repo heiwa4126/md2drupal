@@ -48,10 +48,10 @@
 	"scripts": {
 		"cli": "tsx src/cli.ts",
 		"build": "tsdown",
-		"test": "vitest run",
-		"test:run": "vitest run",
-		"test:watch": "vitest",
-		"test:coverage": "vitest run --coverage",
+		"test": "node --import tsx --test src/*.test.ts",
+		"test:run": "node --import tsx --test src/*.test.ts",
+		"test:watch": "node --import tsx --test --watch src/*.test.ts",
+		"test:coverage": "node --import tsx --test --experimental-test-coverage src/*.test.ts",
 		"clean": "rm -rf dist",
 		"prepublishOnly": "run-s lint test clean build smoke-test",
 		"format": "oxfmt",
@@ -96,17 +96,15 @@
 		"@types/mdast": "^4.0.4",
 		"@types/node": "^26.6.11",
 		"@types/unist": "^3.0.3",
-		"@vitest/coverage-v8": "5.1.1",
 		"linkedom": "^0.18.15",
 		"npm-run-all2": "^9.1.0",
 		"oxfmt": "^0.80.0",
 		"oxlint": "^1.96.0",
 		"tsdown": "^0.23.7",
 		"tsx": "^4.23.15",
-		"typescript": "^7.0.2",
-		"vitest": "^5.1.2"
+		"typescript": "^7.0.2"
 	},
 	"engines": {
-		"node": ">=18.0.0"
+		"node": ">=20.11.0"
 	}
 }

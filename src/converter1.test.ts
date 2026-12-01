@@ -1,7 +1,8 @@
 import { parseHTML } from "linkedom";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import { convertMarkdownToHTML } from "./converter1.js";
 
 const TEST_OUTPUT_DIR = path.join(import.meta.dirname, "..", "testdata", "output");
@@ -58,8 +59,8 @@ describe("convertMarkdownToHTML", () => {
 		const outputFile = path.join(TEST_OUTPUT_DIR, "broken_yaml_output.html");
 		await convertMarkdownToHTML(inputFile, outputFile);
 		const html = readFileSync(outputFile, "utf-8");
-		expect(html).toContain("<title>Broken YAML Test</title>");
-		expect(html).not.toContain('<meta name="description"');
+		assert.ok(html.includes("<title>Broken YAML Test</title>"));
+		assert.ok(!html.includes('<meta name="description"'));
 	});
 
 	/**
@@ -98,89 +99,99 @@ describe("convertMarkdownToHTML", () => {
 		const expectedFile = path.join(import.meta.dirname, "..", "testdata", expectedFileName);
 		const expectedHTML = readFileSync(expectedFile, "utf-8");
 
-		expect(normalizeHTML(generatedHTML)).toBe(normalizeHTML(expectedHTML));
+		assert.equal(normalizeHTML(generatedHTML), normalizeHTML(expectedHTML));
 	}
 
-	test.each([
-		["test1", undefined, "test1_expected.html"],
-		["test2", undefined, "test2_expected.html"],
-		["test3", undefined, "test3_expected.html"],
-		["test3", { includeCss: true }, "test3_expected_with_css.html"],
-		["test4", undefined, "test4_expected.html"]
-	])("should convert %s.md to HTML matching %s", async (testName, options, _expectedFile) => {
-		await testConversion(testName, options);
-	});
+	for (const [testName, options] of [
+		["test1", undefined],
+		["test2", undefined],
+		["test3", undefined],
+		["test3", { includeCss: true }],
+		["test4", undefined]
+	] as const) {
+		test(`should convert ${testName}.md to HTML`, async () => {
+			await testConversion(testName, options);
+		});
+	}
 
-	test.each([
-		[
-			"should create output file if it doesn't exist",
-			"test1",
-			"new_output",
-			(_html: string, outputFile: string) => {
-				expect(existsSync(outputFile)).toBe(true);
+	const conversionChecks: {
+		name: string;
+		testName: string;
+		outputName: string;
+		check: (html: string, outputFile: string) => void;
+	}[] = [
+		{
+			name: "should create output file if it doesn't exist",
+			testName: "test1",
+			outputName: "new_output",
+			check: (_html, outputFile) => {
+				assert.equal(existsSync(outputFile), true);
 			}
-		],
-		[
-			"should generate valid HTML with DOCTYPE and basic structure",
-			"test1",
-			"structure_test",
-			(html: string, _outputFile: string) => {
-				expect(html).toContain("<!DOCTYPE html>");
-				expect(html).toContain("<html>");
-				expect(html).toContain("<head>");
-				expect(html).toContain("<title>h1</title>");
-				expect(html).toContain("</head>");
-				expect(html).toContain("<body>");
-				expect(html).toContain("</body>");
-				expect(html).toContain("</html>");
+		},
+		{
+			name: "should generate valid HTML with DOCTYPE and basic structure",
+			testName: "test1",
+			outputName: "structure_test",
+			check: (html) => {
+				assert.ok(html.includes("<!DOCTYPE html>"));
+				assert.ok(html.includes("<html>"));
+				assert.ok(html.includes("<head>"));
+				assert.ok(html.includes("<title>h1</title>"));
+				assert.ok(html.includes("</head>"));
+				assert.ok(html.includes("<body>"));
+				assert.ok(html.includes("</body>"));
+				assert.ok(html.includes("</html>"));
 			}
-		],
-		[
-			"should handle headers with URL-encoded IDs",
-			"test1",
-			"headers_test",
-			(html: string, _outputFile: string) => {
-				expect(html).toContain('id="h1"');
-				expect(html).toContain('id="h2"');
-				expect(html).toContain('id="h3"');
+		},
+		{
+			name: "should handle headers with URL-encoded IDs",
+			testName: "test1",
+			outputName: "headers_test",
+			check: (html) => {
+				assert.ok(html.includes('id="h1"'));
+				assert.ok(html.includes('id="h2"'));
+				assert.ok(html.includes('id="h3"'));
 			}
-		],
-		[
-			"should wrap tables in div.table-layer",
-			"test1",
-			"table_test",
-			(html: string, _outputFile: string) => {
-				expect(html).toContain('<div class="table-layer">');
-				expect(html).toContain('<table class="table-headling-x">');
+		},
+		{
+			name: "should wrap tables in div.table-layer",
+			testName: "test1",
+			outputName: "table_test",
+			check: (html) => {
+				assert.ok(html.includes('<div class="table-layer">'));
+				assert.ok(html.includes('<table class="table-headling-x">'));
 			}
-		],
-		[
-			"should wrap images in Drupal structure",
-			"test1",
-			"image_test",
-			(html: string, _outputFile: string) => {
-				expect(html).toContain('<div class="img-grid--1">');
-				expect(html).toContain('<div class="lb-gallery">');
-				expect(html).toContain("<drupal-entity");
-				expect(html).toContain('data-entity-type="media"');
+		},
+		{
+			name: "should wrap images in Drupal structure",
+			testName: "test1",
+			outputName: "image_test",
+			check: (html) => {
+				assert.ok(html.includes('<div class="img-grid--1">'));
+				assert.ok(html.includes('<div class="lb-gallery">'));
+				assert.ok(html.includes("<drupal-entity"));
+				assert.ok(html.includes('data-entity-type="media"'));
 			}
-		],
-		[
-			"should convert bash/sh code blocks to php language class",
-			"test1",
-			"code_test",
-			(html: string, _outputFile: string) => {
-				expect(html).toContain('<code class="language-python">');
-				expect(html).toContain('<code class="language-php">');
-				expect(html).not.toContain('<code class="language-bash">');
-				expect(html).not.toContain('<code class="language-sh">');
+		},
+		{
+			name: "should convert bash/sh code blocks to php language class",
+			testName: "test1",
+			outputName: "code_test",
+			check: (html) => {
+				assert.ok(html.includes('<code class="language-python">'));
+				assert.ok(html.includes('<code class="language-php">'));
+				assert.ok(!html.includes('<code class="language-bash">'));
+				assert.ok(!html.includes('<code class="language-sh">'));
 			}
-		]
-	])("%s", async (_desc, testName, outputName, check) => {
-		const { outputFile } = getTestFilePaths(testName, outputName);
-		const html = await convertAndRead(testName, outputName);
-		check(html, outputFile);
-	});
+		}
+	];
+	for (const { name, testName, outputName, check } of conversionChecks) {
+		test(name, async () => {
+			const { outputFile } = getTestFilePaths(testName, outputName);
+			const html = await convertAndRead(testName, outputName);
+			check(html, outputFile);
+		});
+	}
 
 	test("should preserve anchor link consistency (href matches id)", async () => {
 		const generatedHTML = await convertAndRead("test2", "anchor_test");
@@ -194,7 +205,7 @@ describe("convertMarkdownToHTML", () => {
 
 		// All hrefs should reference existing ids
 		for (const href of hrefs) {
-			expect(ids).toContain(href);
+			assert.ok(ids.includes(href));
 		}
 	});
 
@@ -202,12 +213,16 @@ describe("convertMarkdownToHTML", () => {
 		const generatedHTML = await convertAndRead("test2", "special_chars_test");
 
 		// Check URL-encoded IDs for special characters
-		expect(generatedHTML).toContain('id="%E7%9B%AE%E6%AC%A1"'); // 目次
-		expect(generatedHTML).toContain(
-			'id="%E6%8B%AC%E5%BC%A7%E3%81%AE%E3%83%86%E3%82%B9%E3%83%88-sigstore%E3%82%B7%E3%82%B0%E3%82%B9%E3%83%88%E3%82%A2%E3%81%A8%E3%81%AF%E4%BD%95%E3%81%8B"'
+		assert.ok(generatedHTML.includes('id="%E7%9B%AE%E6%AC%A1"')); // 目次
+		assert.ok(
+			generatedHTML.includes(
+				'id="%E6%8B%AC%E5%BC%A7%E3%81%AE%E3%83%86%E3%82%B9%E3%83%88-sigstore%E3%82%B7%E3%82%B0%E3%82%B9%E3%83%88%E3%82%A2%E3%81%A8%E3%81%AF%E4%BD%95%E3%81%8B"'
+			)
 		); // 括弧のテスト
-		expect(generatedHTML).toContain(
-			'href="#%E7%96%91%E5%95%8F%E7%AC%A6%E3%81%AE%E3%83%86%E3%82%B9%E3%83%88-%E3%81%AA%E3%81%9C%E7%9F%AD%E5%91%BD%E3%81%AA%E8%A8%BC%E6%98%8E%E6%9B%B8%E3%82%92%E4%BD%BF%E3%81%86%E3%81%AE%E3%81%8B"'
+		assert.ok(
+			generatedHTML.includes(
+				'href="#%E7%96%91%E5%95%8F%E7%AC%A6%E3%81%AE%E3%83%86%E3%82%B9%E3%83%88-%E3%81%AA%E3%81%9C%E7%9F%AD%E5%91%BD%E3%81%AA%E8%A8%BC%E6%98%8E%E6%9B%B8%E3%82%92%E4%BD%BF%E3%81%86%E3%81%AE%E3%81%8B"'
+			)
 		); // 疑問符のテスト
 	});
 
@@ -215,9 +230,9 @@ describe("convertMarkdownToHTML", () => {
 		const generatedHTML = await convertAndRead("test1", "gfm_test");
 
 		// GFM tables should be rendered
-		expect(generatedHTML).toContain("<table");
-		expect(generatedHTML).toContain("<thead>");
-		expect(generatedHTML).toContain("<tbody>");
+		assert.ok(generatedHTML.includes("<table"));
+		assert.ok(generatedHTML.includes("<thead>"));
+		assert.ok(generatedHTML.includes("<tbody>"));
 	});
 
 	test("should handle files with different output paths", async () => {
@@ -230,18 +245,18 @@ describe("convertMarkdownToHTML", () => {
 
 		await convertMarkdownToHTML(inputFile, outputFile);
 
-		expect(existsSync(outputFile)).toBe(true);
+		assert.equal(existsSync(outputFile), true);
 
 		const generatedHTML = readFileSync(outputFile, "utf-8");
-		expect(generatedHTML).toContain('<h1 id="h1">h1</h1>');
+		assert.ok(generatedHTML.includes('<h1 id="h1">h1</h1>'));
 	});
 
 	test("should use first heading as title", async () => {
 		const html1 = await convertAndRead("test1", "title_test1");
-		expect(html1).toContain("<title>h1</title>");
+		assert.ok(html1.includes("<title>h1</title>"));
 
 		const html2 = await convertAndRead("test2", "title_test2");
-		expect(html2).toContain("<title>CMS アンカー生成のテストケース</title>");
+		assert.ok(html2.includes("<title>CMS アンカー生成のテストケース</title>"));
 	});
 
 	test("should include CSS when includeCss option is true", async () => {
@@ -250,16 +265,18 @@ describe("convertMarkdownToHTML", () => {
 		const generatedHTML = readFileSync(outputFile, "utf-8");
 
 		// Check for CSS link
-		expect(generatedHTML).toContain('<link rel="stylesheet" href="');
-		expect(generatedHTML).toContain(
-			"https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.8.1/github-markdown.min.css"
+		assert.ok(generatedHTML.includes('<link rel="stylesheet" href="'));
+		assert.ok(
+			generatedHTML.includes(
+				"https://cdnjs.cloudflare.com/ajax/libs/github-markdown-css/5.8.1/github-markdown.min.css"
+			)
 		);
 
 		// Check for style tag with padding
-		expect(generatedHTML).toContain("<style>body {padding: 1.5em;}</style>");
+		assert.ok(generatedHTML.includes("<style>body {padding: 1.5em;}</style>"));
 
 		// Check for body class
-		expect(generatedHTML).toContain('<body class="markdown-body">');
+		assert.ok(generatedHTML.includes('<body class="markdown-body">'));
 	});
 
 	test("should not include CSS when includeCss option is false or undefined", async () => {
@@ -268,53 +285,57 @@ describe("convertMarkdownToHTML", () => {
 		const generatedHTML = readFileSync(outputFile, "utf-8");
 
 		// Should not contain CSS link
-		expect(generatedHTML).not.toContain('<link rel="stylesheet"');
+		assert.ok(!generatedHTML.includes('<link rel="stylesheet"'));
 
 		// Should not contain style tag
-		expect(generatedHTML).not.toContain("<style>");
+		assert.ok(!generatedHTML.includes("<style>"));
 
 		// Should not have class on body
-		expect(generatedHTML).toContain("<body>");
-		expect(generatedHTML).not.toContain('<body class="markdown-body">');
+		assert.ok(generatedHTML.includes("<body>"));
+		assert.ok(!generatedHTML.includes('<body class="markdown-body">'));
 	});
 
 	test("should include charset meta tag in all generated HTML", async () => {
 		const generatedHTML = await convertAndRead("test1", "charset_test");
-		expect(generatedHTML).toContain('<meta charset="utf-8">');
+		assert.ok(generatedHTML.includes('<meta charset="utf-8">'));
 	});
 
 	test("should extract and use Front Matter description for meta tag", async () => {
 		const generatedHTML = await convertAndRead("test4", "frontmatter_description_test");
-		expect(generatedHTML).toContain(
-			'<meta name="description" content="This is a test document for YAML Front Matter support in md2drupal. It demonstrates meta tag generation from Front Matter data.">'
+		assert.ok(
+			generatedHTML.includes(
+				'<meta name="description" content="This is a test document for YAML Front Matter support in md2drupal. It demonstrates meta tag generation from Front Matter data.">'
+			)
 		);
 	});
 
 	test("should extract and use Front Matter keywords (array) for meta tag", async () => {
 		const generatedHTML = await convertAndRead("test4", "frontmatter_keywords_test");
-		expect(generatedHTML).toContain(
-			'<meta name="keywords" content="markdown, drupal, yaml, front-matter, html, meta-tags">'
+		assert.ok(
+			generatedHTML.includes(
+				'<meta name="keywords" content="markdown, drupal, yaml, front-matter, html, meta-tags">'
+			)
 		);
 	});
 
 	test("should extract and use Front Matter author for meta tag", async () => {
 		const generatedHTML = await convertAndRead("test4", "frontmatter_author_test");
-		expect(generatedHTML).toContain('<meta name="author" content="Test Author">');
+		assert.ok(generatedHTML.includes('<meta name="author" content="Test Author">'));
 	});
 
 	test("should not include YAML Front Matter in HTML body", async () => {
 		const generatedHTML = await convertAndRead("test4", "frontmatter_removal_test");
-		expect(generatedHTML).not.toContain("---");
-		expect(generatedHTML).not.toContain("description:");
-		expect(generatedHTML).not.toContain("keywords:");
-		expect(generatedHTML).not.toContain("author:");
+		assert.ok(!generatedHTML.includes("---"));
+		assert.ok(!generatedHTML.includes("description:"));
+		assert.ok(!generatedHTML.includes("keywords:"));
+		assert.ok(!generatedHTML.includes("author:"));
 	});
 
 	test("should handle documents without Front Matter (backward compatibility)", async () => {
 		const generatedHTML = await convertAndRead("test1", "no_frontmatter_test");
-		expect(generatedHTML).toContain('<meta charset="utf-8">');
-		expect(generatedHTML).not.toContain('<meta name="description"');
-		expect(generatedHTML).not.toContain('<meta name="keywords"');
-		expect(generatedHTML).not.toContain('<meta name="author"');
+		assert.ok(generatedHTML.includes('<meta charset="utf-8">'));
+		assert.ok(!generatedHTML.includes('<meta name="description"'));
+		assert.ok(!generatedHTML.includes('<meta name="keywords"'));
+		assert.ok(!generatedHTML.includes('<meta name="author"'));
 	});
 });
